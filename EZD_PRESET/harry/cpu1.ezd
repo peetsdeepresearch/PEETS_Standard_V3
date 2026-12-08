@@ -1,7 +1,7 @@
 [Basic Page]
 m_strPrjFileName = C:\Users\PEETS\Desktop\HARRY\PEETS_Standard_V3\EZD_PRESET\harry\cpu1.ezd
 m_straOutFileName[0] = C:\Users\PEETS\Desktop\HARRY\PEETS_Standard_V3\CPU1\CPU1_RAM\CPU1.out
-m_straOutFileName[1] = C:\Users\PEETS\Desktop\HARRY\PEETS_Standard_V3\CPU2\CPU2_RAM\CPU2.out
+m_straOutFileName[1] = 
 m_straOutFileName[2] = 
 m_straOutFileName[3] = 
 m_strDSPType = TMS320F28388D CPU1
@@ -13,7 +13,7 @@ m_baIsCoreEz[1] = 0
 m_baIsCoreEz[2] = 0
 m_baIsCoreEz[3] = 0
 [Parallel & RS232 Port]
-m_strProtocol = Normal
+m_strProtocol = Fast
 [USB Port]
 m_uBPS = 115200
 m_uWaitMoreMicroTime = 1500
