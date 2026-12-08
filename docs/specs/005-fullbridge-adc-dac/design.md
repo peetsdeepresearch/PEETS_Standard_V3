@@ -62,7 +62,7 @@
 | `PWM_OFF_BUFFER` | 0x10 | 보드 버퍼 꺼짐 (`g_board_io_enable_request = 0`) |
 
 - 부팅 직후 값은 0x11(enable = 0, 버퍼 꺼짐)이다.
-- fault bit(0x04, 0x08)만 레그를 trip으로 끈다. `PWM_OFF_BUFFER`만 있으면 MCU 핀은 스위칭하지만 보드에는 나가지 않는다.
+- fault bit(0x04, 0x08)가 있거나 보드 버퍼가 꺼지면 레그를 trip으로 끈다. 다시 출력 가능한 상태가 되면 양쪽 레그가 선택된 브리지에서 위상차 0°로 소프트 스타트를 시작한다.
 
 ## ADC / DAC (`CPU1/source_editable/analog.c`, `g_analog`)
 

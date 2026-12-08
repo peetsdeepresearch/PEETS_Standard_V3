@@ -34,6 +34,7 @@ typedef struct
     // 레그별 위상 [deg], EPWM1 기준. +는 지연(lag), -는 앞섬(lead), -180 .. +180.
     // [0](EPWM1)은 기준이라 무시된다.
     float phase_deg[PWM_LEG_COUNT];
+    uint32_t soft_start_ms;   // Full-bridge phase ramp duration, latched at start
 } pwm_config_t;
 
 extern volatile pwm_config_t g_pwm_config;
@@ -44,9 +45,7 @@ extern volatile pwm_config_t g_pwm_config;
 #define PWM_OFF_SYSTEM_FAULT 0x0004U // CPU1 system fault (CPU2 dead / fault inject)
 #define PWM_OFF_CPU2_FAULT 0x0008U   // CPU2 reported a fault (e.g. e-stop)
 #define PWM_OFF_BUFFER 0x0010U       // board buffers off (g_board_io_enable_request = 0)
-// Reasons that force the legs off inside the MCU (trip). PWM_OFF_BUFFER is not
-// one of them: with the buffers off the MCU pins may still switch, but nothing
-// reaches the board.
+// Fault reasons that force the legs off and latch in fault_latched.
 #define PWM_OFF_FAULT_MASK (PWM_OFF_SYSTEM_FAULT | PWM_OFF_CPU2_FAULT)
 
 // Live PWM status. Read from easyDSP via g_pwm_status to see at a glance
@@ -60,6 +59,7 @@ typedef struct
     uint16_t fault_latched;   // PWM_OFF_*_FAULT bits seen since last cleared;
                               //   stays set after the fault goes away.
                               //   Write 0 from easyDSP to clear.
+    float phase_duty_pct[PWM_LEG_COUNT / 2U]; // Bridge 1/2 phase equivalent duty
 } pwm_status_t;
 
 extern volatile pwm_status_t g_pwm_status;

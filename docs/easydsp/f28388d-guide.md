@@ -63,10 +63,14 @@ CPU1용 easyDSP 프로젝트에 사용하는 코어의 출력 파일을 모두 �
 | `g_pwm_config.enable` | EPWM1~4 출력 활성화 | 0 |
 | `g_pwm_config.channel_sel` | 출력할 레그 선택 bitmask | 15, 두 브릿지 |
 | `g_pwm_config.freq_hz` | 초기화 및 `enable` 0→1 전환 시 적용할 주파수 | 360000 Hz |
+| `g_pwm_config.soft_start_ms` | 풀브리지 위상차를 올리는 시간. 시작 시 읽음 | 3000 ms |
+| `g_pwm_status.phase_duty_pct[0]`, `[1]` | 브리지별 위상차를 환산한 차동 출력 듀티 (%) | 0 |
 | `g_pwm_status.off_reason` | 현재 출력 차단 이유 | 초기 구조체 값 0x11 |
 | `g_pwm_status.fault_latched` | 과거 fault 이유 누적 | 0 |
 
 보드 출력에는 버퍼 활성화와 PWM 활성화가 함께 필요하다. `channel_sel`과 fault 조건도 통과해야 한다. 주파수를 바꾸려면 `enable = 0`을 쓰고 `g_pwm_status.off_reason`에 `PWM_OFF_DISABLED` (비트 0)가 표시된 뒤, `freq_hz`를 쓰고 `enable = 1`로 켠다. PWM 주파수는 타이머의 정수 주기로 결정되며 ADC는 CPU1 Timer 1로 약 45 kHz에서 샘플링한다. duty, phase, dead-time, enable, channel selection은 service에서 적용한다.
+
+기본 설정에서 두 레그의 게이트 듀티는 50%이고, 같은 위상에서 시작해 3초 동안 위상차를 180°까지 올린다. 차동 출력의 양·음 펄스는 각각 한 주기의 0%에서 50%까지 늘어난다. Harry의 `cpu1.ezd`는 이 PC의 RAM 빌드 출력을 읽고, Plot-1에서 두 브리지의 위상 환산 듀티를 표시한다. 이 값은 위상 설정에서 계산한다.
 
 무전력 scope 시험 순서와 성공 조건은 [005 검증 절차](../specs/005-fullbridge-adc-dac/verification.md)를 따른다. Command 창에서 조회하려면 다음을 한 줄씩 실행할 수 있다.
 

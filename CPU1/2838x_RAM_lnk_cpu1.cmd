@@ -74,7 +74,7 @@ SECTIONS
    .bss             : > RAMLS5
    .bss:output      : > RAMLS3
    .init_array      : > RAMM0
-   .const           : > RAMLS5 | RAMLS6
+   .const           : >> RAMLS5 | RAMLS6
    .data            : > RAMLS5
    .sysmem          : > RAMLS4
 #else

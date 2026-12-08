@@ -1,6 +1,6 @@
 [Basic Page]
-m_strPrjFileName = C:\Users\UOS\Projects\CProjects\PEETS_Standard_V3\EZD_PRESET\harry\cpu2.ezd
-m_straOutFileName[0] = C:\Users\UOS\Projects\CProjects\PEETS_Standard_V3\CPU2\CPU2_FLASH\CPU2.out
+m_strPrjFileName = C:\Users\PEETS\Desktop\HARRY\PEETS_Standard_V3\EZD_PRESET\harry\cpu2.ezd
+m_straOutFileName[0] = C:\Users\PEETS\Desktop\HARRY\PEETS_Standard_V3\CPU2\CPU2_RAM\CPU2.out
 m_straOutFileName[1] = 
 m_straOutFileName[2] = 
 m_straOutFileName[3] = 
