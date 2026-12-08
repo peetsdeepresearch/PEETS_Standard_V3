@@ -218,7 +218,7 @@ flowchart LR
 | DAC3 커넥터 | R3/C3 필터 | J1.66 | ADCINB1 = DACOUTC |
 
 - 이 채널들은 `CPU1/source_editable/analog.c`가 구동한다(`g_analog`). 상세는 `docs/specs/005-fullbridge-adc-dac/`를 본다.
-  - ADCINA2와 ADCINB2는 EPWM1 SOCA(CTR = 0)로 동시에 샘플링한다.
+  - ADCINA2와 ADCINB2는 CPU1 Timer 1로 약 45 kHz에서 동시에 샘플링한다.
   - DACA/B/C는 DAC1/2/3 커넥터로 나간다.
 - `main_cpu1.c`의 구 ADC 모니터(`CPU1_ADCMON_*`)는 ADCINA0을 읽는다. ADCINA0은 DACOUTA(DAC1 커넥터)와 같은 핀이라 꺼 두었다(`CPU1_ADCMON_ENABLE 0`).
 

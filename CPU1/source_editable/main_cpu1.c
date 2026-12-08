@@ -31,11 +31,8 @@
 // 1 = run the two full bridges on EPWM1..4 from g_pwm_config (see pwm.h).
 // Outputs stay off until g_pwm_config.enable = 1 AND the buffers are enabled.
 #define CPU1_PWM_360K_ENABLE 1U
-// 1 = PWM-triggered ADC (ADCINA2 / ADCINB2) + DAC A/B/C from g_analog (analog.h).
+// 1 = timer-triggered ADC (ADCINA2 / ADCINB2) + DAC A/B/C from g_analog.
 #define CPU1_ANALOG_ENABLE 1U
-#if CPU1_ANALOG_ENABLE && !CPU1_PWM_360K_ENABLE
-#error "CPU1_ANALOG_ENABLE needs CPU1_PWM_360K_ENABLE (EPWM1 is the ADC trigger)"
-#endif
 // Boot default for the board output buffers: 0 = OFF at boot (safe). Turn the
 // buffers ON at runtime by writing g_board_io_enable_request = 1 in easyDSP (0 to
 // turn them back off). Set this to 1 only if you want them auto-enabled at boot.
@@ -691,8 +688,8 @@ void main(void)
     g_epwm_smoke_initialized = 1U;
 
 #if CPU1_PWM_360K_ENABLE
-    // Configure EPWM1..4 from g_pwm_config (frequency locked here). Live fields
-    // are applied each cycle by pwm_config_service() in the main-loop delay.
+    // Configure EPWM1..4 from g_pwm_config. The main-loop service applies
+    // live fields and reloads the frequency on each OFF-to-ON transition.
     pwm_config_init();
 #if CPU1_PWM_360K_THRU_BUFFER
     // Request the board output buffers ON so the 360 kHz passes to the buffer
@@ -729,9 +726,8 @@ void main(void)
     easyDSP_SCI_Init();
 
 #if CPU1_ANALOG_ENABLE
-    // PWM-triggered ADC + DACs. Needs the interrupt module (above) and the PWM
-    // period (pwm_config_init). Started before the handshakes so the analog
-    // values are live in easyDSP even when CM/CPU2 are not loaded.
+    // Start timer-triggered ADC and DACs before the handshakes so easyDSP can
+    // show analog values even when CM/CPU2 are not loaded.
     analog_init();
 #endif
 

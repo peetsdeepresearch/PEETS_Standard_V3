@@ -3,7 +3,7 @@
 ## 목적
 
 - 현재 보드 세트(컨트롤보드 + Inverter_Interface_v3)에서 배선이 이미 있는 기능만으로 전력단 제어의 기본 I/O를 연다.
-- 범위: 풀브릿지 PWM 2개, PWM 동기 ADC 2채널, DAC 3채널.
+- 범위: 풀브릿지 PWM 2개, 동시 샘플링 ADC 2채널, DAC 3채널.
 - 범위 밖: 제어 법칙, HRPWM, 보호 체인(CMPSS/TZ/INPUTXBAR), ADC 3·4번째 채널(인터페이스보드 배선 없음).
 
 ## 하드웨어 매핑
@@ -28,7 +28,7 @@
   - `phase_deg[i]`: EPWM1 기준 위상. + = 지연, − = 앞섬. 범위 −180 – +180.
   - sync 전달 지연 2 TBCLK를 보정한다(`PWM_SYNC_DELAY_TICKS`).
   - 위상 변경은 다음 master zero에서 적용된다.
-- 주파수는 `pwm_config_init()`에서만 적용한다. duty, phase, dead-time, enable, channel_sel은 `pwm_config_service()`가 실시간 적용한다(현재 main loop에서 약 100 ms마다).
+- 주파수는 초기화와 `pwm_config_service()`가 감지한 enable 0→1 전환 시 적용한다. 주기가 바뀌면 출력을 차단한 상태에서 네 레그의 주기를 새로 설정하고 동기화한다. duty, phase, dead-time, enable, channel_sel은 service가 갱신한다(현재 main loop에서 약 100 ms마다).
 - 기본값: enable = 0, 360 kHz, dead-time 100 ns, 모든 레그 duty 0.5, phase = {0, 180, 0, 180}.
 - 사용 예
   - phase-shift 풀브릿지 / DAB: duty는 0.5로 두고 `phase_deg[1]`(브릿지 1 내부), `phase_deg[2]`(브릿지 간), `phase_deg[3]`을 제어한다.
@@ -66,10 +66,9 @@
 
 ## ADC / DAC (`CPU1/source_editable/analog.c`, `g_analog`)
 
-- ADCA SOC0 = ADCINA2, ADCB SOC0 = ADCINB2. 둘 다 EPWM1 SOCA로 트리거해 같은 순간에 샘플링한다.
-- 트리거 시점은 EPWM1 CTR = 0(EPWM1A on 구간의 중앙)이다.
+- ADCA SOC0 = ADCINA2, ADCB SOC0 = ADCINB2. 두 채널을 CPU1 Timer 1에서 약 45 kHz로 동시에 트리거한다. PWM 파형에 대한 샘플 위상은 고정되지 않는다.
 - ADCA INT1(변환 종료)이 sample ISR `analog_adca1_isr`를 실행한다. 이후 제어 법칙을 넣을 자리다.
-- ISR 주파수는 `ANALOG_MAX_SAMPLE_RATE_HZ`(50 kHz) 이하가 되도록 SOCA를 1 – 15 주기마다 한 번으로 나눈다. 360 kHz에서는 8주기마다 한 번, 45 kHz다. 실제 값은 `g_analog.sample_rate_hz`에 나온다.
+- 타이머 주기로 계산한 샘플링 주파수는 `g_analog.sample_rate_hz`에 나온다.
 - `adc_volt[]`는 MCU ADC 핀 전압이다. 센서 스케일(이득, 오프셋)은 아직 적용하지 않는다.
 - `vref_v` 기본값은 3.3이다. 보드 VREF 스위치가 REF5030(3.0 V)이면 3.0으로 바꾼다.
 - DAC: `dac_mode[ch]`로 출력 내용을 고른다.

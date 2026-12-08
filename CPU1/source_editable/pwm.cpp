@@ -130,9 +130,8 @@ extern "C" void pwm_smoke_release_outputs(void)
 //   sync pulse and reload their counter from TBPHS, which sets the per-leg
 //   phase (phase_deg[]). A phase change takes effect at the next master zero.
 //
-//   FREQUENCY is applied ONLY in pwm_config_init() (changing it while the stage
-//   runs is unsafe). Duty / phase / dead-times / enable / channel_sel apply live
-//   in pwm_config_service().
+//   Frequency is applied at init and on each observed OFF-to-ON transition.
+//   Duty / phase / dead-times / enable / channel_sel apply live.
 //
 //   EPWMCLK = SYSCLK/2 = 100 MHz; TBCLK = EPWMCLK. Up-down: freq = TBCLK/(2*TBPRD).
 //   Dead-band count is TBCLK cycles (100 MHz -> 10 ns/count). If measured freq is
@@ -148,7 +147,8 @@ static const uint32_t kPwmBases[PWM_LEG_COUNT] = {EPWM1_BASE, EPWM2_BASE,
                                                   EPWM3_BASE, EPWM4_BASE};
 static const uint32_t kPwmChBit[PWM_LEG_COUNT] = {PWM_CH_EPWM1, PWM_CH_EPWM2,
                                                   PWM_CH_EPWM3, PWM_CH_EPWM4};
-static uint16_t s_pwm_tbprd = 1U; // frequency (set once in pwm_config_init)
+static uint16_t s_pwm_tbprd = 1U;
+static bool s_pwm_was_enabled = false;
 
 static uint16_t pwm_ns_to_count(uint32_t ns)
 {
@@ -230,13 +230,12 @@ static void pwm_apply_live(void)
     }
 }
 
-static void pwm_config_module_static(uint32_t base, uint16_t tbprd,
-                                     bool is_master)
+static void pwm_config_module_static(uint32_t base, bool is_master)
 {
     EPWM_setEmulationMode(base, EPWM_EMULATION_FREE_RUN);
     EPWM_setClockPrescaler(base, EPWM_CLOCK_DIVIDER_1, EPWM_HSCLOCK_DIVIDER_1);
-    EPWM_setTimeBasePeriod(base, tbprd); // frequency (init-only)
-    EPWM_setTimeBaseCounter(base, 0U);
+    // TBPRD is only written while TBCLKSYNC is disabled.
+    EPWM_setPeriodLoadMode(base, EPWM_PERIOD_DIRECT_LOAD);
     EPWM_setTimeBaseCounterMode(base, EPWM_COUNTER_MODE_UP_DOWN); // symmetric
     EPWM_setCounterCompareShadowLoadMode(base, EPWM_COUNTER_COMPARE_A,
                                          EPWM_COMP_LOAD_ON_CNTR_ZERO);
@@ -280,29 +279,46 @@ static void pwm_config_module_static(uint32_t base, uint16_t tbprd,
     EPWM_forceTripZoneEvent(base, EPWM_TZ_FORCE_EVENT_OST); // start OFF
 }
 
-extern "C" void pwm_config_init(void)
+static uint16_t pwm_freq_to_period(uint32_t freq)
 {
-    uint32_t freq = g_pwm_config.freq_hz;
-    uint16_t i;
+    const uint32_t max_freq = PWM_EPWMCLK_HZ / 2UL; // TBPRD must be at least 1
 
-    if (freq < 1000U)
+    if (freq < 1000UL)
     {
-        freq = 1000U; // clamp to avoid divide/overflow
+        freq = 1000UL;
     }
-    s_pwm_tbprd =
-        static_cast<uint16_t>((PWM_EPWMCLK_HZ + freq) / (2U * freq));
+    if (freq > max_freq)
+    {
+        freq = max_freq;
+    }
+    return static_cast<uint16_t>((PWM_EPWMCLK_HZ + freq) / (2UL * freq));
+}
 
-    SysCtl_disablePeripheral(SYSCTL_PERIPH_CLK_TBCLKSYNC);
-    for (i = 0U; i < PWM_LEG_COUNT; ++i)
+// Called with all four legs tripped and TBCLKSYNC disabled. Keep the outputs
+// off through the compare shadow loads and master/slave sync after restarting.
+static void pwm_apply_period(uint16_t tbprd)
+{
+    s_pwm_tbprd = tbprd;
+    for (uint16_t i = 0U; i < PWM_LEG_COUNT; ++i)
     {
-        pwm_config_module_static(kPwmBases[i], s_pwm_tbprd, i == 0U);
+        EPWM_setTimeBasePeriod(kPwmBases[i], tbprd);
+        EPWM_setTimeBaseCounter(kPwmBases[i], 0U);
     }
-    pwm_apply_live(); // duty / phase / dead-time in place before the clock runs
+    pwm_apply_live();
     SysCtl_enablePeripheral(SYSCTL_PERIPH_CLK_TBCLKSYNC);
 
-    // Let the slaves take at least one sync from EPWM1 before any output can be
-    // released, so the legs are already phase-aligned when they start.
-    DEVICE_DELAY_US((3000000UL / freq) + 1UL);
+    // Allow three actual PWM periods for the shadow loads and slave sync.
+    DEVICE_DELAY_US((6UL * tbprd) / (PWM_EPWMCLK_HZ / 1000000UL) + 1UL);
+}
+
+extern "C" void pwm_config_init(void)
+{
+    SysCtl_disablePeripheral(SYSCTL_PERIPH_CLK_TBCLKSYNC);
+    for (uint16_t i = 0U; i < PWM_LEG_COUNT; ++i)
+    {
+        pwm_config_module_static(kPwmBases[i], i == 0U);
+    }
+    pwm_apply_period(pwm_freq_to_period(g_pwm_config.freq_hz));
 
     // Buffers are off at this point in boot; report it until main says otherwise.
     pwm_config_service(PWM_OFF_BUFFER); // apply enable / channel_sel now
@@ -311,13 +327,32 @@ extern "C" void pwm_config_init(void)
 extern "C" void pwm_config_service(uint16_t block_reasons)
 {
     const uint16_t fault = block_reasons & PWM_OFF_FAULT_MASK;
-    const uint32_t enable = g_pwm_config.enable;
+    const bool enable = g_pwm_config.enable != 0U;
     const uint32_t channel_sel = g_pwm_config.channel_sel;
     uint16_t reason = block_reasons;
     uint16_t any_switching = 0U;
     uint16_t i;
 
-    pwm_apply_live();
+    uint16_t tbprd = s_pwm_tbprd;
+    if (enable && !s_pwm_was_enabled)
+    {
+        tbprd = pwm_freq_to_period(g_pwm_config.freq_hz);
+    }
+    s_pwm_was_enabled = enable;
+
+    if (tbprd != s_pwm_tbprd)
+    {
+        for (i = 0U; i < PWM_LEG_COUNT; ++i)
+        {
+            EPWM_forceTripZoneEvent(kPwmBases[i], EPWM_TZ_FORCE_EVENT_OST);
+        }
+        SysCtl_disablePeripheral(SYSCTL_PERIPH_CLK_TBCLKSYNC);
+        pwm_apply_period(tbprd);
+    }
+    else
+    {
+        pwm_apply_live();
+    }
 
     for (i = 0U; i < PWM_LEG_COUNT; ++i)
     {
@@ -325,7 +360,7 @@ extern "C" void pwm_config_service(uint16_t block_reasons)
         uint16_t switching;
 
         // Output on/off: user enable + channel select, gated by faults.
-        if ((fault == 0U) && (enable != 0U) &&
+        if ((fault == 0U) && enable &&
             ((channel_sel & kPwmChBit[i]) != 0U))
         {
             EPWM_clearTripZoneFlag(base, EPWM_TZ_INTERRUPT | EPWM_TZ_FLAG_OST);
@@ -343,7 +378,7 @@ extern "C" void pwm_config_service(uint16_t block_reasons)
         any_switching |= switching;
     }
 
-    if (enable == 0U)
+    if (!enable)
     {
         reason |= PWM_OFF_DISABLED;
     }

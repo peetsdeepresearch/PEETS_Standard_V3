@@ -62,11 +62,11 @@ CPU1용 easyDSP 프로젝트에 사용하는 코어의 출력 파일을 모두 �
 | `g_board_io_outputs_enabled` | 소프트웨어가 적용한 버퍼 상태 | 0 |
 | `g_pwm_config.enable` | EPWM1~4 출력 활성화 | 0 |
 | `g_pwm_config.channel_sel` | 출력할 레그 선택 bitmask | 15, 두 브릿지 |
-| `g_pwm_config.freq_hz` | 초기화 시 적용할 주파수 | 360000 Hz |
+| `g_pwm_config.freq_hz` | 초기화 및 `enable` 0→1 전환 시 적용할 주파수 | 360000 Hz |
 | `g_pwm_status.off_reason` | 현재 출력 차단 이유 | 초기 구조체 값 0x11 |
 | `g_pwm_status.fault_latched` | 과거 fault 이유 누적 | 0 |
 
-보드 출력에는 버퍼 활성화와 PWM 활성화가 함께 필요하다. `channel_sel`과 fault 조건도 통과해야 한다. `freq_hz`는 Watch에 값을 써도 현재 runtime service에서 주파수를 다시 설정하지 않는다. duty, phase, dead-time, enable, channel selection은 service에서 적용한다.
+보드 출력에는 버퍼 활성화와 PWM 활성화가 함께 필요하다. `channel_sel`과 fault 조건도 통과해야 한다. 주파수를 바꾸려면 `enable = 0`을 쓰고 `g_pwm_status.off_reason`에 `PWM_OFF_DISABLED` (비트 0)가 표시된 뒤, `freq_hz`를 쓰고 `enable = 1`로 켠다. PWM 주파수는 타이머의 정수 주기로 결정되며 ADC는 CPU1 Timer 1로 약 45 kHz에서 샘플링한다. duty, phase, dead-time, enable, channel selection은 service에서 적용한다.
 
 무전력 scope 시험 순서와 성공 조건은 [005 검증 절차](../specs/005-fullbridge-adc-dac/verification.md)를 따른다. Command 창에서 조회하려면 다음을 한 줄씩 실행할 수 있다.
 

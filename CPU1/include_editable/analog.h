@@ -10,11 +10,10 @@ extern "C" {
 /*
  * Analog I/O for the current board set (control board + Inverter_Interface_v3).
  *
- * ADC (2 channels, sampled at the same instant, triggered by the PWM):
+ * ADC (2 channels, sampled at the same instant):
  *   ch 0  ADCINA2  <- interface U9 (Vout differential sense, J15.4 / J15.2)
  *   ch 1  ADCINB2  <- interface U8 (IL_SENS, J15.8)
- *   Trigger = EPWM1 SOCA at CTR = 0 (middle of the EPWM1A on-time). ADCA and
- *   ADCB start on the same pulse, so both channels are simultaneous.
+ *   CPU1 Timer 1 triggers ADCA and ADCB together at approximately 45 kHz.
  *   ADCA INT1 (end of conversion) runs the sample ISR.
  *
  * DAC (3 channels):
@@ -36,10 +35,6 @@ extern "C" {
 #define ANALOG_DAC_MODE_ADC_VOUT 1U /* mirror ADC ch 0 raw code (ADCINA2)     */
 #define ANALOG_DAC_MODE_ADC_IL 2U   /* mirror ADC ch 1 raw code (ADCINB2)     */
 
-/* Upper limit for the sample ISR rate. The PWM trigger is divided down
- * (1..15 PWM periods per sample) until the rate is at or below this. */
-#define ANALOG_MAX_SAMPLE_RATE_HZ 50000UL
-
 /* Live analog state. Read / write from easyDSP via g_analog. */
 typedef struct
 {
@@ -56,9 +51,8 @@ typedef struct
 extern volatile analog_t g_analog;
 
 /*
- * Configure ADCA/ADCB, DACA/B/C, the EPWM1 SOCA trigger and the ADCA INT1 ISR.
- * Call once, after pwm_config_init() (needs the PWM period) and after
- * Interrupt_initModule() / Interrupt_initVectorTable().
+ * Configure ADCA/ADCB, DACA/B/C, CPU1 Timer 1 and the ADCA INT1 ISR.
+ * Call once, after Interrupt_initModule() / Interrupt_initVectorTable().
  */
 void analog_init(void);
 

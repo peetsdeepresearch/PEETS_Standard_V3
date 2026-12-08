@@ -1,12 +1,10 @@
 #include "../CPU1/include_editable/initial_header.h"
 #include "../CPU1/include_editable/analog.h"
-#include "../CPU1/include_editable/pwm.h"
 
-#define ANALOG_EPWMCLK_HZ 100000000UL /* must match PWM_EPWMCLK_HZ in pwm.cpp */
+#define ANALOG_SAMPLE_RATE_HZ 45000UL
 #define ANALOG_ADC_ACQPS 64U          /* sample window = 65 SYSCLK (325 ns)   */
 #define ANALOG_ADC_MAXCODE 4095U      /* 12-bit full scale                    */
 #define ANALOG_DAC_MAXCODE 4095U
-#define ANALOG_TRIGGER_EPWM_BASE EPWM1_BASE
 
 volatile analog_t g_analog = {
     {0U, 0U},     /* adc_raw        */
@@ -29,7 +27,7 @@ static void analog_init_adc_module(uint32_t base, ADC_Channel channel)
     ADC_setMode(base, ADC_RESOLUTION_12BIT, ADC_MODE_SINGLE_ENDED);
     ADC_setInterruptPulseMode(base, ADC_PULSE_END_OF_CONV);
     ADC_enableConverter(base);
-    ADC_setupSOC(base, ADC_SOC_NUMBER0, ADC_TRIGGER_EPWM1_SOCA, channel,
+    ADC_setupSOC(base, ADC_SOC_NUMBER0, ADC_TRIGGER_CPU1_TINT1, channel,
                  ANALOG_ADC_ACQPS);
 }
 
@@ -71,7 +69,7 @@ static uint16_t analog_dac_value(uint16_t ch, uint16_t raw_vout,
 
 /*
  * Sample ISR: ADCA INT1 = end of the ADCINA2 conversion. ADCINB2 was started by
- * the same EPWM1 SOCA pulse with the same timing, so its result is ready too.
+ * the same CPU1 Timer 1 pulse with the same timing, so its result is ready too.
  * This is the place to add the control law later (keep it short and bounded).
  */
 __interrupt void analog_adca1_isr(void)
@@ -107,10 +105,11 @@ __interrupt void analog_adca1_isr(void)
 
 void analog_init(void)
 {
-    uint32_t pwm_hz;
-    uint32_t prescale;
-    uint16_t tbprd = pwm_get_period_ticks();
+    const uint32_t timer_ticks =
+        (DEVICE_SYSCLK_FREQ + ANALOG_SAMPLE_RATE_HZ / 2UL) / ANALOG_SAMPLE_RATE_HZ;
 
+    SysCtl_enablePeripheral(SYSCTL_PERIPH_CLK_TIMER1);
+    CPUTimer_stopTimer(CPUTIMER1_BASE);
     SysCtl_enablePeripheral(SYSCTL_PERIPH_CLK_ADCA);
     SysCtl_enablePeripheral(SYSCTL_PERIPH_CLK_ADCB);
     SysCtl_enablePeripheral(SYSCTL_PERIPH_CLK_DACA);
@@ -131,32 +130,15 @@ void analog_init(void)
     ADC_clearInterruptStatus(ADCA_BASE, ADC_INT_NUMBER1);
     ADC_clearInterruptOverflowStatus(ADCA_BASE, ADC_INT_NUMBER1);
 
-    /* Divide the PWM trigger so the ISR rate stays at or below the limit. */
-    if (tbprd == 0U)
-    {
-        tbprd = 1U;
-    }
-    pwm_hz = ANALOG_EPWMCLK_HZ / (2UL * (uint32_t)tbprd);
-    prescale = (pwm_hz + ANALOG_MAX_SAMPLE_RATE_HZ - 1UL) /
-               ANALOG_MAX_SAMPLE_RATE_HZ;
-    if (prescale < 1UL)
-    {
-        prescale = 1UL;
-    }
-    if (prescale > 15UL)
-    {
-        prescale = 15UL;
-    }
-    g_analog.sample_rate_hz = pwm_hz / prescale;
-
     Interrupt_register(INT_ADCA1, &analog_adca1_isr);
     Interrupt_enable(INT_ADCA1);
 
-    /* EPWM1 SOCA at CTR = 0 (middle of the EPWM1A on-time), every Nth period. */
-    EPWM_disableADCTrigger(ANALOG_TRIGGER_EPWM_BASE, EPWM_SOC_A);
-    EPWM_setADCTriggerSource(ANALOG_TRIGGER_EPWM_BASE, EPWM_SOC_A,
-                             EPWM_SOC_TBCTR_ZERO);
-    EPWM_setADCTriggerEventPrescale(ANALOG_TRIGGER_EPWM_BASE, EPWM_SOC_A,
-                                    (uint16_t)prescale);
-    EPWM_enableADCTrigger(ANALOG_TRIGGER_EPWM_BASE, EPWM_SOC_A);
+    /* Route TINT1 to both ADCs. Only ADCA1 is enabled as a CPU interrupt. */
+    CPUTimer_setPreScaler(CPUTIMER1_BASE, 0U);
+    CPUTimer_setPeriod(CPUTIMER1_BASE, timer_ticks - 1UL);
+    CPUTimer_reloadTimerCounter(CPUTIMER1_BASE);
+    CPUTimer_clearOverflowFlag(CPUTIMER1_BASE);
+    CPUTimer_enableInterrupt(CPUTIMER1_BASE);
+    g_analog.sample_rate_hz = DEVICE_SYSCLK_FREQ / timer_ticks;
+    CPUTimer_startTimer(CPUTIMER1_BASE);
 }

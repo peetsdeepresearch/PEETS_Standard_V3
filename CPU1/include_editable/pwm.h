@@ -25,7 +25,7 @@ extern "C" {
 typedef struct
 {
     uint32_t enable;          // PWM 활성여부: 0 = off, 1 = on
-    uint32_t freq_hz;         // PWM 주파수 [Hz] (init 시에만 적용)
+    uint32_t freq_hz;         // PWM 주파수 [Hz] (초기화 및 enable 0→1 시 적용)
     uint32_t deadtime_on_ns;  // ON  dead-time  (rising edge / RED) [ns]
     uint32_t deadtime_off_ns; // OFF dead-time (falling edge / FED) [ns]
     uint32_t channel_sel;     // 구동할 레그: PWM_CH_* / PWM_BRIDGE* bitmask
@@ -81,14 +81,14 @@ void pwm_smoke_release_outputs(void);
 //       phase_deg[3] = phase_deg[2] + bridge-2 inner phase
 //     unipolar PWM (inverter)       : phase 0, duty[legB] = 1 - duty[legA]
 //
-// pwm_config_init(): configure the modules and apply g_pwm_config INCLUDING the
-//   frequency. Call once (after pwm_smoke_force_safe_off()). Frequency is applied
-//   ONLY here — changing freq_hz while running is unsafe and is ignored at runtime.
+// pwm_config_init(): configure the modules and apply the initial frequency.
+//   Call once after pwm_smoke_force_safe_off().
 // pwm_config_service(): apply the live fields (duty, phase, dead-times, enable,
 //   channel_sel) and refresh g_pwm_status. block_reasons = PWM_OFF_* bits known
 //   to the caller (faults, buffer state); any PWM_OFF_FAULT_MASK bit forces all
-//   legs OFF. Pass 0 when nothing blocks. Call periodically.
-// pwm_get_period_ticks(): TBPRD in use (for ADC trigger / monitoring).
+//   legs OFF. On an OFF-to-ON transition, apply freq_hz before releasing any
+//   leg. Pass 0 when nothing blocks. Call periodically.
+// pwm_get_period_ticks(): TBPRD in use.
 void pwm_config_init(void);
 void pwm_config_service(uint16_t block_reasons);
 uint16_t pwm_get_period_ticks(void);
